@@ -511,8 +511,11 @@ open class ImportEngine(
                 if (idle && !expecting && receiver.queueEmptyAt > readyAt) break
                 // Whole-capture requeues can return only posters. Once the retry drains,
                 // request outstanding files on the live Wi-Fi session, even if flags are stale.
+                // The queue can drain over Bluetooth before Wi-Fi is ready.
+                val drained = receiver.queueEmptyAt > readyAt && receiver.queueEmptyAt >= busyAt
+                val silent = now() - maxOf(busyAt, receiver.lastActivity) >= DIRECT_DELAY_MILLIS
                 if (!triedDirect && retryCaptures.isNotEmpty() && idle &&
-                    receiver.queueEmptyAt > readyAt && receiver.queueEmptyAt >= busyAt && awaited.isNotEmpty()
+                    (drained || silent) && awaited.isNotEmpty()
                 ) {
                     triedDirect = true
                     directAt = now()
@@ -542,6 +545,7 @@ open class ImportEngine(
             say(when {
                 lost -> "The Wi-Fi link dropped"
                 empty -> "Wi-Fi queue empty with ${awaited.size} requested files outstanding"
+                awaited.isNotEmpty() -> "Wi-Fi ended with ${awaited.size} requested files outstanding"
                 else -> "Done over Wi-Fi"
             })
             awaited
@@ -727,6 +731,7 @@ open class ImportEngine(
         const val STUCK_JOIN_MILLIS = 15_000L
         const val PREVIEW_MAX_BYTES = 500_000L
         const val SESSION_TIMEOUT_MILLIS = 45_000L
+        const val DIRECT_DELAY_MILLIS = 3_000L
         const val IDLE_MILLIS = 12_000L
         const val ROUNDS = 3
         const val LIST_MILLIS = 3_000L
