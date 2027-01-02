@@ -540,15 +540,24 @@ open class ImportEngine(
                     directAt = now()
                     val pending = awaited
                     val requests = retryCaptures.flatMap { c ->
-                        c.wanted.filter { it.id in pending }.map { c.handle to it }
+                        c.wanted.filter { it.id in pending }.map { c to it }
                     }.distinctBy { it.second.id }
                     val mains = retryCaptures.mapNotNull { it.main?.id }.toSet()
                     val originals = requests.filter { it.second.id in mains }
                     say("Wi-Fi: requesting ${requests.size} files directly, ${originals.size} originals, " +
                         "${originals.count { it.second.delivered }} already marked delivered")
                     host.submit { link ->
-                        for ((handle, asset) in requests.sortedByDescending { it.second.id in mains }) {
-                            if (asset.id in awaited) requestAsset(link, handle, asset.id)
+                        for ((capture, asset) in requests.sortedByDescending { it.second.id in mains }) {
+                            if (asset.id !in awaited) continue
+                            // A cached preview doesn't identify the original on unsized lists.
+                            val candidates = if (capture.ambiguousStill && asset.id == capture.main?.id) {
+                                capture.stillCandidates().distinctBy { it.id }.sortedBy { it.id == asset.id }
+                            } else listOf(asset)
+                            if (candidates.size > 1) say("Wi-Fi: trying ${candidates.size} stills for ${capture.handle.take(8)}")
+                            for (candidate in candidates) {
+                                if (asset.id !in awaited) break
+                                requestAsset(link, capture.handle, candidate.id)
+                            }
                         }
                     }
                     continue
